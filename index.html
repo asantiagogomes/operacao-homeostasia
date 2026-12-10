@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jornada Intestinal: Do Quilo ao Tipo 4</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Configurações de fonte e estilos visuais customizados do jogo */
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 50%, #fef3c7 100%);
+      min-height: 100vh;
+    }
+
+    h1, h2, h3, .font-game {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    /* Estilo dos botões 3D estilo arcade/tabuleiro */
+    .btn-game {
+      transition: all 0.15s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.2);
+    }
+    .btn-game:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 rgba(0, 0, 0, 0.22);
+    }
+    .btn-game:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+    }
+    .btn-game:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: translateY(2px);
+    }
+
+    /* Animação suave de pulo do personagem */
+    @keyframes bouncePlayer {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-8px) scale(1.1); }
+    }
+    .player-token {
+      animation: bouncePlayer 1.4s infinite ease-in-out;
+      filter: drop-shadow(0 4px 4px rgba(0,0,0,0.3));
+    }
+
+    /* Animação de giro para dado/roleta */
+    @keyframes spinShake {
+      0% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-12deg) scale(1.08); }
+      50% { transform: rotate(12deg) scale(1.08); }
+      75% { transform: rotate(-8deg) scale(1.05); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+    .rolling-anim {
+      animation: spinShake 0.45s ease-in-out;
+    }
+
+    /* Estilo das casas da trilha intestinal */
+    .board-tile {
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    }
+    .board-tile.active-tile {
+      transform: translate(-50%, -50%) scale(1.14) !important;
+      z-index: 30;
+    }
+
+    /* Fundo orgânico da cavidade abdominal */
+    .anatomy-canvas {
+      background: radial-gradient(circle at 50% 45%, #fff5f7 0%, #ffe4e6 75%, #fecdd3 100%);
+    }
+  </style>
+</head>
+<body class="text-slate-800 p-3 sm:p-6 flex flex-col items-center">
+
+  <!-- Cabeçalho Principal -->
+  <header class="w-full max-w-5xl bg-white/90 backdrop-blur-md rounded-3xl p-4 sm:p-6 shadow-lg border-2 border-rose-200 mb-5 flex flex-col md:flex-row items-center justify-between gap-4">
+    <div class="text-center md:text-left">
+      <div class="inline-flex items-center gap-2 bg-rose-100 text-rose-700 text-xs font-bold px-3 py-1 rounded-full mb-1">
+        <span>🧬 FISIOLOGIA & SORTE</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-rose-900">A Jornada do Quilo ao Tipo 4</h1>
+      <p class="text-xs sm:text-sm text-slate-600 mt-1">
+        Controle o trânsito intestinal sob o comando do <strong>Paratormônio (PTH)</strong> e chegue ao reto como um <strong>Cocô Tipo 4</strong>!
+        IFRJ - Anatofisiologia III
+      </p>
+    </div>
+
+    <!-- Botões Rápidos de Ajuda e Reinício -->
+    <div class="flex items-center gap-2">
+      <button onclick="toggleModal('rulesModal', true)" class="btn-game bg-amber-400 hover:bg-amber-500 text-amber-950 font-game font-bold px-4 py-2.5 rounded-2xl text-sm">
+        📖 Regras & Bristol
+      </button>
+      <button onclick="toggleModal('learningModal', true)" class="btn-game bg-purple-400 hover:bg-purple-500 text-purple-950 font-game font-bold px-4 py-2.5 rounded-2xl text-sm">
+        🧠 Aprendizado
+      </button>
+      <button onclick="resetGame()" class="btn-game bg-slate-200 hover:bg-slate-300 text-slate-800 font-game font-bold px-4 py-2.5 rounded-2xl text-sm">
+        🔄 Reiniciar
+      </button>
+    </div>
+  </header>
+
+  <!-- Área Principal: Painel de Status + Tabuleiro -->
+  <main class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Coluna Esquerda: Painel de Controle, PTH e Consistência (5 colunas no desktop) -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- Card de Status do Personagem (Consistência na Escala de Bristol) -->
+      <div class="bg-white rounded-3xl p-5 shadow-md border-2 border-amber-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Estado Atual do Personagem</span>
+          <span id="stageBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Fase: Quilo Inicial</span>
+        </div>
+
+        <div class="flex items-center gap-4 my-3">
+          <div id="avatarBox" class="w-20 h-20 rounded-2xl bg-amber-50 border-2 border-amber-300 flex items-center justify-center text-4xl shadow-inner shrink-0">
+            🥣
+          </div>
+          <div>
+            <h2 id="bristolTitle" class="text-xl font-bold text-slate-800">Quilo (Líquido / Tipo 7)</h2>
+            <p id="bristolDesc" class="text-xs text-slate-600 mt-1">
+              Acabou de sair do estômago! Precisa ganhar firmeza até chegar ao Tipo 4.
+            </p>
+          </div>
+        </div>
+
+        <!-- Medidor Visual da Escala de Bristol (1 a 7) -->
+        <div class="mt-4">
+          <div class="flex justify-between text-[11px] font-bold text-slate-500 mb-1">
+            <span>🪨 Tipo 1 (Pedra)</span>
+            <span class="text-emerald-600 font-extrabold">✨ TIPO 4 (META) ✨</span>
+            <span>💧 Tipo 7 (Líquido)</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200" id="bristolMeter">
+            <!-- Preenchido via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Card de Ação: Roleta do Paratormônio (PTH) + Dado de Peristaltismo -->
+      <div class="bg-white rounded-3xl p-5 shadow-md border-2 border-rose-200 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-rose-900">🎛️ Mesa do Paratormônio</h3>
+          <span id="turnCounter" class="text-xs font-bold bg-rose-100 text-rose-800 px-3 py-1 rounded-full">Turno 1</span>
+        </div>
+
+        <!-- Visores da Roleta PTH e do Dado -->
+        <div class="grid grid-cols-2 gap-3">
+          <div id="pthDisplay" class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-3 text-center flex flex-col items-center justify-center min-h-[105px]">
+            <span class="text-[11px] font-bold uppercase text-indigo-500">Nível de PTH</span>
+            <div id="pthIcon" class="text-3xl my-1">🧬</div>
+            <div id="pthLabel" class="text-xs font-bold text-indigo-950">Aguardando giro</div>
+          </div>
+
+          <div id="diceDisplay" class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 text-center flex flex-col items-center justify-center min-h-[105px]">
+            <span class="text-[11px] font-bold uppercase text-emerald-600">Peristaltismo</span>
+            <div id="diceIcon" class="text-3xl my-1">🎲</div>
+            <div id="diceLabel" class="text-xs font-bold text-emerald-950">Avanço de casas</div>
+          </div>
+        </div>
+
+        <!-- Botão Principal de Jogada -->
+        <button id="rollBtn" onclick="playTurn()" class="btn-game w-full bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-game font-bold text-lg py-3.5 px-6 rounded-2xl flex items-center justify-center gap-2">
+          <span>🎰 Girar PTH & Avançar!</span>
+        </button>
+      </div>
+
+      <!-- Diário da Digestão (Log de Eventos) -->
+      <div class="bg-white rounded-3xl p-4 shadow-md border-2 border-slate-200 flex-1 flex flex-col">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">📜 Diário da Digestão</div>
+        <div id="eventLog" class="text-xs text-slate-600 space-y-1.5 max-h-36 overflow-y-auto pr-1">
+          <p class="text-slate-500 italic">Você entrou no Duodeno como Quilo! Clique em "Girar PTH & Avançar!" para começar.</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Coluna Direita: Tabuleiro Anatômico do Intestino (7 colunas no desktop) -->
+    <section class="lg:col-span-7 bg-white rounded-3xl p-4 sm:p-6 shadow-md border-2 border-rose-200 flex flex-col justify-between">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-rose-900">🗺️ Trilha Anatômica do Intestino</h3>
+        <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-400 inline-block"></span> Comporta</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> Cálcio</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-teal-400 inline-block"></span> Fibras/Água</span>
+        </div>
+      </div>
+
+      <!-- Grid do Tabuleiro (20 Casas em formato anatômico de intestino) -->
+      <div class="anatomy-canvas relative w-full h-[460px] sm:h-[520px] rounded-3xl border-2 border-rose-300/80 shadow-inner overflow-hidden my-auto select-none">
+        
+        <!-- Rótulos anatômicos de fundo -->
+        <div class="absolute top-2.5 left-1/2 -translate-x-1/2 text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-rose-400/80 pointer-events-none">
+          Cólon Transverso
+        </div>
+        <div class="absolute top-1/2 left-2 -translate-y-1/2 -rotate-90 text-[10px] font-extrabold uppercase tracking-widest text-rose-400/70 pointer-events-none hidden sm:block">
+          Cólon Descendente
+        </div>
+        <div class="absolute top-1/2 right-2 -translate-y-1/2 rotate-90 text-[10px] font-extrabold uppercase tracking-widest text-rose-400/70 pointer-events-none hidden sm:block">
+          Cólon Ascendente
+        </div>
+        <div class="absolute top-[52%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[11px] font-bold uppercase tracking-wider text-amber-700/35 pointer-events-none text-center">
+          Alças do Intestino<br>Delgado
+        </div>
+
+        <!-- SVG que desenha o tubo contínuo do intestino delgado e do cólon -->
+        <svg id="intestineSvg" viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-0">
+          <!-- Camada externa (parede muscular rosada do tubo intestinal) -->
+          <path id="intestineOuterPath" fill="none" stroke="#fda4af" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" />
+          <!-- Camada interna (lúmen intestinal por onde passa o quilo/bolo fecal) -->
+          <path id="intestineInnerPath" fill="none" stroke="#fff1f2" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+          <!-- Linha tracejada central de fluxo peristáltico -->
+          <path id="intestineFlowPath" fill="none" stroke="#f43f5e" stroke-width="0.6" stroke-dasharray="1.5 1.5" stroke-linecap="round" opacity="0.55" />
+        </svg>
+
+        <!-- Camada onde as 20 casas são posicionadas nas coordenadas anatômicas -->
+        <div id="boardGrid" class="absolute inset-0 w-full h-full z-10">
+          <!-- Casas geradas dinamicamente pelo JavaScript -->
+        </div>
+      </div>
+
+      <!-- Barra de Progresso do Trajeto -->
+      <div class="mt-5 pt-3 border-t border-slate-100">
+        <div class="flex justify-between text-xs font-bold text-slate-500 mb-1">
+          <span>Duodeno (Início)</span>
+          <span id="progressText">Casa 1 / 20</span>
+          <span>Reto (Saída)</span>
+        </div>
+        <div class="w-full bg-rose-100 h-3 rounded-full overflow-hidden">
+          <div id="progressBar" class="bg-gradient-to-r from-rose-400 to-amber-500 h-full rounded-full transition-all duration-500" style="width: 5%;"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL DE CARTA DE COMPORTA CELULAR (Escolha de Sorte) -->
+  <div id="gateModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-4 border-purple-300 text-center">
+      <div class="inline-block bg-purple-100 text-purple-800 font-bold text-xs px-3 py-1 rounded-full mb-2">
+        🚪 COMPORTA CELULAR ATINGIDA!
+      </div>
+      <h2 class="text-2xl font-bold text-purple-950 mb-2">Canal de Cálcio do Enterócito</h2>
+      <p class="text-sm text-slate-600 mb-5">
+        Você chegou a uma barreira celular controlada pelo Paratormônio! Escolha como deseja atravessar esta comporta:
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <button onclick="resolveGateChoice('fibers')" class="btn-game bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-400 rounded-2xl p-4 text-left transition">
+          <div class="text-2xl mb-1">🥬</div>
+          <div class="font-game font-bold text-emerald-900 text-sm">Via das Fibras</div>
+          <p class="text-xs text-emerald-700 mt-1">Seguro: puxa a consistência suavemente em direção ao <strong>Tipo 4</strong>.</p>
+        </button>
+
+        <button onclick="resolveGateChoice('calcium')" class="btn-game bg-amber-50 hover:bg-amber-100 border-2 border-amber-400 rounded-2xl p-4 text-left transition">
+          <div class="text-2xl mb-1">⚡</div>
+          <div class="font-game font-bold text-amber-900 text-sm">Pulso de Cálcio + PTH</div>
+          <p class="text-xs text-amber-700 mt-1">Arriscado: pode avançar +2 casas extras ou endurecer o bolo fecal!</p>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE RESULTADO FINAL (Vitória ou Derrota na Escala de Bristol) -->
+  <div id="endModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-4 border-amber-300 text-center">
+      <div id="endEmoji" class="text-6xl mb-3">💩</div>
+      <div id="endBadge" class="inline-block font-bold text-xs px-3 py-1 rounded-full mb-2">RESULTADO FINAL</div>
+      <h2 id="endTitle" class="text-2xl font-bold text-slate-900 mb-2">Fim da Jornada!</h2>
+      <p id="endMessage" class="text-sm text-slate-600 mb-6 leading-relaxed">
+        Descrição do desfecho aqui.
+      </p>
+      <button onclick="resetGame()" class="btn-game w-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-game font-bold text-lg py-3.5 rounded-2xl">
+        🔄 Jogar Novamente
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL DE REGRAS E ESCALA DE BRISTOL -->
+  <div id="rulesModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-rose-200">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="text-xl font-bold text-rose-900">📖 Como Funciona o Jogo</h2>
+        <button onclick="toggleModal('rulesModal', false)" class="text-slate-400 hover:text-slate-700 font-bold text-xl px-2">✕</button>
+      </div>
+      <div class="text-xs sm:text-sm text-slate-600 space-y-3 leading-relaxed">
+        <p><strong>🎯 Objetivo:</strong> Você começa na Casa 1 como <strong>Quilo</strong> (consistência líquida, Tipo 7) e precisa cruzar a Casa 20 (Reto) estando no <strong>Tipo 4 da Escala de Bristol</strong> (ou Tipo 3 para vitória parcial).</p>
+        <p><strong>🧬 O Papel do Paratormônio (PTH):</strong> A cada turno, o PTH regula a absorção de cálcio nas células intestinais:</p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li><strong class="text-rose-700">PTH Alto (Excesso de Cálcio):</strong> Deixa o intestino lento e resseca o bolo fecal (empurra para os <strong>Tipos 1 e 2</strong>).</li>
+          <li><strong class="text-emerald-700">PTH Equilibrado:</strong> Absorção ideal! Aproxima sua consistência do <strong>Tipo 4</strong> e garante bom ritmo.</li>
+          <li><strong class="text-sky-700">PTH Baixo:</strong> Contração desordenada e pouca firmeza (empurra para os <strong>Tipos 6 e 7</strong>).</li>
+        </ul>
+        <p><strong>🚪 Comportas Celulares:</strong> Ao pisar ou passar por uma comporta roxa, você tira uma carta de decisão para testar sua sorte!</p>
+      </div>
+      <button onclick="toggleModal('rulesModal', false)" class="btn-game mt-5 w-full bg-rose-500 text-white font-game font-bold py-3 rounded-2xl">
+        Entendi, vamos jogar!
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL DE APRENDIZADO -->
+  <div id="learningModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-purple-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="text-xl font-bold text-purple-900">🧠 Aprendizado</h2>
+        <button onclick="toggleModal('learningModal', false)" class="text-slate-400 hover:text-slate-700 font-bold text-xl px-2">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div class="p-4 rounded-2xl bg-purple-50 border-2 border-purple-200">
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-purple-200 text-purple-950">Etapa 1</span>
+          <h4 class="font-display font-bold text-base text-purple-950 mt-1">Excesso de PTH (Hiperparatireoidismo)</h4>
+          <p class="text-xs text-slate-700 mt-1 leading-relaxed">
+            A produção excessiva de paratormônio aumenta a reabsorção óssea por meio da ativação indireta dos osteoclastos, além de estimular a reabsorção renal de cálcio e a produção de calcitriol.
+          </p>
+        </div>
+        <div class="p-4 rounded-2xl bg-rose-50 border-2 border-rose-200">
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-200 text-rose-950">Etapa 2</span>
+          <h4 class="font-display font-bold text-base text-rose-950 mt-1">Hipercalcemia (↑ Ca²⁺ no Sangue)</h4>
+          <p class="text-xs text-slate-700 mt-1 leading-relaxed">
+            O aumento do cálcio sérico reduz a excitabilidade neuromuscular e pode diminuir a contratilidade da musculatura lisa gastrointestinal, prejudicando a motilidade intestinal.
+          </p>
+        </div>
+        <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-200">
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-200 text-amber-950">Etapa 3</span>
+          <h4 class="font-display font-bold text-base text-amber-950 mt-1">Trânsito intestinal lento + poliúria</h4>
+          <p class="text-xs text-slate-700 mt-1 leading-relaxed">
+            A redução da motilidade prolonga o tempo de permanência do conteúdo fecal no cólon. Simultaneamente, a hipercalcemia prejudica a concentração urinária pelos rins, favorecendo a poliúria e a desidratação.
+          </p>
+        </div>
+        <div class="p-4 rounded-2xl bg-red-50 border-2 border-red-200">
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-red-200 text-red-950">Etapa 4</span>
+          <h4 class="font-display font-bold text-base text-red-950 mt-1">Constipação (Bristol Tipos 1 e 2)</h4>
+          <p class="text-xs text-slate-700 mt-1 leading-relaxed">
+            O trânsito intestinal prolongado favorece a absorção de água das fezes pelo intestino grosso, tornando-as ressecadas, endurecidas e difíceis de eliminar.
+          </p>
+        </div>
+      </div>
+      <button onclick="toggleModal('learningModal', false)" class="btn-game mt-5 w-full bg-purple-500 text-white font-game font-bold py-3 rounded-2xl">
+        Fechar
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * CONFIGURAÇÃO E DADOS DO JOGO
+     * Representa as 20 casas anatômicas do intestino e os 7 estágios da Escala de Bristol.
+     */
+    const BRISTOL_STATES = {
+      1: { emoji: "🪨", name: "Tipo 1 (Caroços Duros)", desc: "Excesso de cálcio e PTH alto! Muito ressecado e difícil de avançar.", color: "bg-stone-200 border-stone-400 text-stone-800" },
+      2: { emoji: "🥜", name: "Tipo 2 (Salsicha Encaroçada)", desc: "Trânsito lento por hipercalcemia. Precisa de água ou fibras!", color: "bg-amber-200 border-amber-500 text-amber-900" },
+      3: { emoji: "🌭", name: "Tipo 3 (Com Rachaduras)", desc: "Quase lá! Um pouco seco, mas já tem ótimo formato.", color: "bg-yellow-100 border-yellow-400 text-yellow-900" },
+      4: { emoji: "💩", name: "Tipo 4 (Ouro Perfeito!)", desc: "Consistência lisa, macia e ideal! Mantenha o PTH equilibrado até o fim!", color: "bg-emerald-100 border-emerald-500 text-emerald-900" },
+      5: { emoji: "🍦", name: "Tipo 5 (Pedaços Macios)", desc: "Quase no ponto! Precisa de um pouco mais de absorção de água.", color: "bg-lime-100 border-lime-400 text-lime-900" },
+      6: { emoji: "🫠", name: "Tipo 6 (Pastoso / Mole)", desc: "Trânsito acelerado! O PTH baixo deixou tudo muito mole.", color: "bg-orange-100 border-orange-400 text-orange-900" },
+      7: { emoji: "🥣", name: "Quilo (Líquido / Tipo 7)", desc: "Acabou de sair do estômago! Precisa ganhar firmeza até chegar ao Tipo 4.", color: "bg-amber-50 border-amber-300 text-amber-900" }
+    };
+
+    // Definição das 20 casas da trilha intestinal com coordenadas (x%, y%) formando a anatomia real:
+    // Casas 1 a 9: Alças sinuosas do Intestino Delgado (Duodeno -> Jejuno -> Íleo) no centro
+    // Casas 10 a 20: Moldura do Intestino Grosso (Ceco/Ascendente -> Transverso -> Descendente -> Sigmoide -> Reto)
+    const BOARD_TILES = [
+      // Intestino Delgado (miolo sinuoso)
+      { id: 1,  x: 34, y: 27, name: "Duodeno",          region: "Delgado",     type: "start",   icon: "🏁", desc: "Início da jornada" },
+      { id: 2,  x: 52, y: 27, name: "Vilosidade",       region: "Delgado",     type: "normal",  icon: "〰️", desc: "Absorção inicial" },
+      { id: 3,  x: 66, y: 34, name: "Leite & Queijo",   region: "Delgado",     type: "calcium", icon: "🥛", desc: "+Cálcio (-1 Bristol)" },
+      { id: 4,  x: 50, y: 40, name: "Comporta 1",       region: "Jejuno",      type: "gate",    icon: "🚪", desc: "Carta Celular!" },
+      { id: 5,  x: 33, y: 42, name: "Fibras Verdes",    region: "Jejuno",      type: "fiber",   icon: "🥬", desc: "Ajusta rumo ao Tipo 4" },
+      { id: 6,  x: 36, y: 54, name: "Jejuno Médio",     region: "Jejuno",      type: "normal",  icon: "〰️", desc: "Ritmo peristáltico" },
+      { id: 7,  x: 54, y: 53, name: "Banho de Sol",     region: "Íleo",        type: "vitd",    icon: "☀️", desc: "Vitamina D: Estabiliza!" },
+      { id: 8,  x: 66, y: 61, name: "Comporta 2",       region: "Íleo",        type: "gate",    icon: "🚪", desc: "Carta Celular!" },
+      { id: 9,  x: 52, y: 68, name: "Suco Cítrico",     region: "Íleo",        type: "water",   icon: "💧", desc: "Hidrata (+1 Bristol)" },
+
+      // Intestino Grosso (contorno anatômico: sobe à direita, cruza no topo, desce à esquerda até o reto no centro inferior)
+      { id: 10, x: 84, y: 74, name: "Válv. Ileocecal",  region: "Ceco",        type: "normal",  icon: "🔄", desc: "Entrada do Intestino Grosso" },
+      { id: 11, x: 87, y: 50, name: "Cólon Ascend.",    region: "Ascendente",  type: "normal",  icon: "⬆️", desc: "Absorvendo água..." },
+      { id: 12, x: 87, y: 24, name: "Pico de Cálcio",   region: "Ascendente",  type: "calcium", icon: "🦴", desc: "Endurece (-1 Bristol)" },
+      { id: 13, x: 69, y: 12, name: "Comporta 3",       region: "Transverso",  type: "gate",    icon: "🚪", desc: "Carta Celular!" },
+      { id: 14, x: 48, y: 13, name: "Cólon Transv.",    region: "Transverso",  type: "normal",  icon: "➡️", desc: "Moldando o formato" },
+      { id: 15, x: 27, y: 12, name: "Aveia & Água",     region: "Transverso",  type: "fiber",   icon: "🌾", desc: "Ajusta rumo ao Tipo 4" },
+      { id: 16, x: 13, y: 27, name: "Cólon Descend.",   region: "Descendente", type: "normal",  icon: "⬇️", desc: "Reta final!" },
+      { id: 17, x: 13, y: 53, name: "Comporta 4",       region: "Descendente", type: "gate",    icon: "🚪", desc: "Última Carta Celular!" },
+      { id: 18, x: 16, y: 76, name: "Sigmoide",         region: "Sigmoide",    type: "calcium", icon: "🧀", desc: "Cuidado com excesso de Ca²⁺" },
+      { id: 19, x: 35, y: 85, name: "Ampola Retal",     region: "Reto",        type: "normal",  icon: "⚠️", desc: "Prepare-se para sair!" },
+      { id: 20, x: 52, y: 90, name: "RETO (SAÍDA)",     region: "Fim",         type: "finish",  icon: "🚽", desc: "Linha de Chegada!" }
+    ];
+
+    // Estado reativo do jogo
+    let gameState = {
+      position: 1,       // Casa atual (1 a 20)
+      bristol: 7,        // Começa em 7 (Quilo líquido) e precisa chegar em 4
+      turn: 1,
+      isAnimating: false,
+      gameOver: false
+    };
+
+    /**
+     * Desenha o tubo anatômico SVG e posiciona as 20 casas ao longo do intestino.
+     */
+    function renderBoard() {
+      const grid = document.getElementById("boardGrid");
+      grid.innerHTML = "";
+
+      // Gera um caminho SVG suave (Catmull-Rom para Bezier cúbico) conectando todas as casas na ordem anatômica
+      const pathData = buildSmoothAnatomyPath(BOARD_TILES);
+      document.getElementById("intestineOuterPath").setAttribute("d", pathData);
+      document.getElementById("intestineInnerPath").setAttribute("d", pathData);
+      document.getElementById("intestineFlowPath").setAttribute("d", pathData);
+
+      BOARD_TILES.forEach(tile => {
+        const isCurrent = tile.id === gameState.position;
+        const isPassed = tile.id < gameState.position;
+
+        // Define cores específicas por tipo de casa
+        let cardStyle = "bg-white/95 border-rose-300 text-slate-700";
+        if (tile.type === "start") cardStyle = "bg-amber-100 border-amber-500 text-amber-950";
+        if (tile.type === "finish") cardStyle = "bg-emerald-100 border-emerald-600 text-emerald-950 font-bold";
+        if (tile.type === "gate") cardStyle = "bg-purple-100 border-purple-500 text-purple-950";
+        if (tile.type === "calcium") cardStyle = "bg-sky-100 border-sky-400 text-sky-950";
+        if (tile.type === "fiber" || tile.type === "vitd" || tile.type === "water") {
+          cardStyle = "bg-teal-100 border-teal-400 text-teal-950";
+        }
+
+        if (isPassed && !isCurrent) {
+          cardStyle += " opacity-80";
+        }
+
+        if (isCurrent) {
+          cardStyle += " active-tile ring-4 ring-rose-500 shadow-xl bg-white";
+        }
+
+        const tileEl = document.createElement("div");
+        tileEl.className = `board-tile absolute -translate-x-1/2 -translate-y-1/2 w-[54px] h-[54px] sm:w-[66px] sm:h-[64px] rounded-2xl border-2 p-1 flex flex-col items-center justify-between shadow-sm cursor-default ${cardStyle}`;
+        tileEl.style.left = `${tile.x}%`;
+        tileEl.style.top = `${tile.y}%`;
+        tileEl.title = `#${tile.id} ${tile.name} (${tile.region}): ${tile.desc}`;
+
+        const currentAvatar = BRISTOL_STATES[gameState.bristol].emoji;
+
+        tileEl.innerHTML = `
+          <div class="w-full flex items-center justify-between text-[8px] sm:text-[9px] font-extrabold leading-none opacity-80 px-0.5">
+            <span>#${tile.id}</span>
+            <span class="truncate max-w-[34px] hidden sm:inline">${tile.region}</span>
+          </div>
+          <div class="flex items-center justify-center my-auto">
+            ${isCurrent
+              ? `<span class="player-token text-2xl sm:text-3xl leading-none">${currentAvatar}</span>`
+              : `<span class="text-base sm:text-lg leading-none">${tile.icon}</span>`
+            }
+          </div>
+          <div class="w-full text-[8px] sm:text-[9px] font-bold leading-tight text-center truncate">
+            ${tile.name}
+          </div>
+        `;
+
+        grid.appendChild(tileEl);
+      });
+    }
+
+    /**
+     * Constrói uma curva orgânica contínua passando pelos pontos (x, y) das casas do intestino.
+     */
+    function buildSmoothAnatomyPath(points) {
+      if (!points.length) return "";
+      let d = `M ${points[0].x} ${points[0].y}`;
+      for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i === 0 ? i : i - 1];
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+        d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x} ${p2.y}`;
+      }
+      return d;
+    }
+
+    /**
+     * Atualiza medidores de Bristol, barra de progresso e textos de status.
+     */
+    function updateUI() {
+      const stateInfo = BRISTOL_STATES[gameState.bristol];
+
+      // Atualiza card do personagem
+      const avatarBox = document.getElementById("avatarBox");
+      avatarBox.textContent = stateInfo.emoji;
+      avatarBox.className = `w-20 h-20 rounded-2xl border-2 flex items-center justify-center text-4xl shadow-inner shrink-0 transition-colors ${stateInfo.color}`;
+
+      document.getElementById("bristolTitle").textContent = stateInfo.name;
+      document.getElementById("bristolDesc").textContent = stateInfo.desc;
+      document.getElementById("turnCounter").textContent = `Turno ${gameState.turn}`;
+
+      // Atualiza badge de fase anatômica
+      const currentTile = BOARD_TILES[gameState.position - 1];
+      document.getElementById("stageBadge").textContent = `Região: ${currentTile.region}`;
+
+      // Atualiza régua visual de 1 a 7 da Escala de Bristol
+      const meter = document.getElementById("bristolMeter");
+      meter.innerHTML = "";
+      for (let i = 1; i <= 7; i++) {
+        const isSelected = i === gameState.bristol;
+        const isTarget = i === 4;
+        const cell = document.createElement("div");
+
+        let cellClass = "h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-all ";
+        if (isSelected) {
+          cellClass += "bg-rose-600 text-white scale-110 shadow-md ring-2 ring-rose-300";
+        } else if (isTarget) {
+          cellClass += "bg-emerald-200 text-emerald-900 border border-emerald-400";
+        } else {
+          cellClass += "bg-white text-slate-500 border border-slate-200";
+        }
+
+        cell.className = cellClass;
+        cell.textContent = i;
+        meter.appendChild(cell);
+      }
+
+      // Atualiza barra de progresso do tabuleiro
+      const pct = Math.round((gameState.position / BOARD_TILES.length) * 100);
+      document.getElementById("progressBar").style.width = `${pct}%`;
+      document.getElementById("progressText").textContent = `Casa ${gameState.position} / ${BOARD_TILES.length}`;
+
+      renderBoard();
+    }
+
+    /**
+     * Adiciona uma mensagem formatada no Diário da Digestão.
+     */
+    function addLog(message, highlightClass = "text-slate-700") {
+      const logBox = document.getElementById("eventLog");
+      if (gameState.turn === 1 && logBox.children.length === 1 && logBox.children[0].classList.contains("italic")) {
+        logBox.innerHTML = "";
+      }
+      const p = document.createElement("p");
+      p.className = `border-b border-slate-100 pb-1 ${highlightClass}`;
+      p.innerHTML = message;
+      logBox.prepend(p);
+    }
+
+    /**
+     * Limita o valor da Escala de Bristol entre 1 (pedra) e 7 (líquido).
+     */
+    function changeBristol(delta) {
+      gameState.bristol = Math.max(1, Math.min(7, gameState.bristol + delta));
+    }
+
+    /**
+     * Aproxima a consistência em 1 ponto rumo ao ideal (Tipo 4).
+     */
+    function moveTowardIdeal() {
+      if (gameState.bristol > 4) gameState.bristol -= 1;
+      else if (gameState.bristol < 4) gameState.bristol += 1;
+    }
+
+    /**
+     * Executa a jogada principal: gira a roleta do PTH e rola o dado de peristaltismo.
+     */
+    function playTurn() {
+      if (gameState.isAnimating || gameState.gameOver) return;
+      gameState.isAnimating = true;
+
+      const rollBtn = document.getElementById("rollBtn");
+      rollBtn.disabled = true;
+
+      // Animação visual nos visores
+      const pthDisplay = document.getElementById("pthDisplay");
+      const diceDisplay = document.getElementById("diceDisplay");
+      pthDisplay.classList.add("rolling-anim");
+      diceDisplay.classList.add("rolling-anim");
+
+      setTimeout(() => {
+        pthDisplay.classList.remove("rolling-anim");
+        diceDisplay.classList.remove("rolling-anim");
+
+        // 1. Sorteio do Paratormônio (PTH)
+        const pthOutcomes = [
+          {
+            type: "HIGH",
+            icon: "🔺",
+            label: "PTH Alto (+Cálcio)",
+            desc: "PTH elevado abriu canais de cálcio: trânsito mais lento e bolo mais firme (-1 Bristol)."
+          },
+          {
+            type: "NORMAL",
+            icon: "✅",
+            label: "PTH Equilibrado",
+            desc: "PTH na medida certa! Absorção celular harmônica rumo ao Tipo 4."
+          },
+          {
+            type: "LOW",
+            icon: "🔻",
+            label: "PTH Baixo (-Cálcio)",
+            desc: "Pouco cálcio absorvido: contração rápida e consistência mais mole (+1 Bristol)."
+          }
+        ];
+
+        // Leve favorecimento ao equilíbrio para tornar o jogo justo e divertido
+        const randPth = Math.random();
+        const pth = randPth < 0.35 ? pthOutcomes[0] : (randPth < 0.72 ? pthOutcomes[1] : pthOutcomes[2]);
+
+        // 2. Sorteio do Dado de Peristaltismo (1 a 4 casas)
+        let steps = Math.floor(Math.random() * 4) + 1;
+
+        // Aplica efeito do PTH na consistência e movimento
+        if (pth.type === "HIGH") {
+          changeBristol(-1); // Endurece rumo ao Tipo 1
+          if (steps > 1) steps -= 1; // Trânsito mais lento por excesso de cálcio
+        } else if (pth.type === "NORMAL") {
+          moveTowardIdeal(); // Puxa suavemente para o Tipo 4
+        } else if (pth.type === "LOW") {
+          changeBristol(+1); // Amolece rumo ao Tipo 7
+          steps += 1; // Trânsito acelerado
+        }
+
+        // Atualiza visores da mesa
+        document.getElementById("pthIcon").textContent = pth.icon;
+        document.getElementById("pthLabel").textContent = pth.label;
+        document.getElementById("diceIcon").textContent = `🎲 +${steps}`;
+        document.getElementById("diceLabel").textContent = `Avança ${steps} casa(s)`;
+
+        addLog(`<strong>Turno ${gameState.turn}:</strong> ${pth.label} | Avançou <strong>${steps}</strong> casa(s).`, "text-slate-800");
+
+        // Verifica se passou ou caiu em uma Comporta Celular no caminho
+        const oldPos = gameState.position;
+        const targetPos = Math.min(BOARD_TILES.length, oldPos + steps);
+
+        let passedGate = false;
+        for (let pos = oldPos + 1; pos <= targetPos; pos++) {
+          if (BOARD_TILES[pos - 1].type === "gate" && pos < BOARD_TILES.length) {
+            gameState.position = pos; // Para exatamente na comporta para abrir a carta!
+            passedGate = true;
+            break;
+          }
+        }
+
+        if (!passedGate) {
+          gameState.position = targetPos;
+        }
+
+        updateUI();
+
+        // Resolve o efeito da casa onde parou
+        setTimeout(() => {
+          handleTileLanding(passedGate);
+        }, 350);
+
+      }, 450);
+    }
+
+    /**
+     * Aplica o efeito especial da casa onde o jogador parou.
+     */
+    function handleTileLanding(isGate) {
+      const currentTile = BOARD_TILES[gameState.position - 1];
+
+      // Chegou ao final (Casa 20 - Reto)
+      if (gameState.position >= BOARD_TILES.length) {
+        finishGame();
+        return;
+      }
+
+      // Parou numa Comporta Celular -> Abre modal de carta de sorte
+      if (isGate || currentTile.type === "gate") {
+        addLog(`🚪 <strong>Comporta Celular!</strong> Escolha como atravessar o enterócito.`, "text-purple-800 font-semibold");
+        toggleModal("gateModal", true);
+        return;
+      }
+
+      // Efeitos passivos das casas comuns/especiais
+      if (currentTile.type === "calcium") {
+        changeBristol(-1);
+        addLog(`🥛 <strong>${currentTile.name}:</strong> Entrada extra de cálcio endureceu o bolo fecal (Bristol ${gameState.bristol}).`, "text-sky-800");
+      } else if (currentTile.type === "fiber" || currentTile.type === "vitd") {
+        moveTowardIdeal();
+        addLog(`${currentTile.icon} <strong>${currentTile.name}:</strong> Regulou a consistência rumo ao ideal (Bristol ${gameState.bristol}).`, "text-emerald-800");
+      } else if (currentTile.type === "water") {
+        changeBristol(+1);
+        addLog(`💧 <strong>${currentTile.name}:</strong> Hidratação aumentou a maciez (Bristol ${gameState.bristol}).`, "text-teal-800");
+      }
+
+      endTurnCleanup();
+    }
+
+    /**
+     * Resolve a escolha do jogador na Carta da Comporta Celular.
+     */
+    function resolveGateChoice(choice) {
+      toggleModal("gateModal", false);
+
+      if (choice === "fibers") {
+        moveTowardIdeal();
+        addLog(`🥬 <strong>Via das Fibras:</strong> Passagem segura! Consistência ajustada para <strong>Tipo ${gameState.bristol}</strong>.`, "text-emerald-800 font-semibold");
+      } else {
+        // Pulso de Cálcio + PTH: 50% de chance de bônus ótimo, 50% de calcificar demais
+        const lucky = Math.random() >= 0.45;
+        if (lucky) {
+          moveTowardIdeal();
+          gameState.position = Math.min(BOARD_TILES.length, gameState.position + 2);
+          addLog(`⚡ <strong>Sorte no Pulso de Cálcio!</strong> Avançou +2 casas extras e ajustou para <strong>Tipo ${gameState.bristol}</strong>!`, "text-amber-800 font-semibold");
+        } else {
+          changeBristol(-2);
+          addLog(`🪨 <strong>Sobrecarga de Cálcio!</strong> O PTH travou os canais e endureceu muito o bolo para <strong>Tipo ${gameState.bristol}</strong>!`, "text-rose-800 font-semibold");
+        }
+      }
+
+      updateUI();
+
+      if (gameState.position >= BOARD_TILES.length) {
+        finishGame();
+      } else {
+        endTurnCleanup();
+      }
+    }
+
+    /**
+     * Libera o botão para o próximo turno.
+     */
+    function endTurnCleanup() {
+      gameState.turn += 1;
+      gameState.isAnimating = false;
+      document.getElementById("rollBtn").disabled = false;
+      updateUI();
+    }
+
+    /**
+     * Exibe ou oculta os modais (Regras, Comporta Celular e Resultado Final).
+     */
+    function toggleModal(modalId, show) {
+      const modal = document.getElementById(modalId);
+      if (!modal) return;
+      if (show) {
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      } else {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+    }
+
+    /**
+     * Avalia a consistência final na Escala de Bristol ao chegar no Reto (Casa 20).
+     */
+    function finishGame() {
+      gameState.gameOver = true;
+      gameState.isAnimating = false;
+      document.getElementById("rollBtn").disabled = true;
+
+      const finalBristol = gameState.bristol;
+      const stateInfo = BRISTOL_STATES[finalBristol];
+
+      const endEmoji = document.getElementById("endEmoji");
+      const endBadge = document.getElementById("endBadge");
+      const endTitle = document.getElementById("endTitle");
+      const endMessage = document.getElementById("endMessage");
+
+      endEmoji.textContent = stateInfo.emoji;
+
+      if (finalBristol === 4) {
+        endBadge.textContent = "🏆 VITÓRIA PERFEITA!";
+        endBadge.className = "inline-block font-bold text-xs px-3 py-1 rounded-full mb-2 bg-emerald-100 text-emerald-800";
+        endTitle.textContent = "Cocô Tipo 4 Alcançado!";
+        endMessage.innerHTML = `Parabéns! Em <strong>${gameState.turn} turnos</strong>, você regulou o Paratormônio (PTH) e a absorção de cálcio com maestria, chegando ao reto no estado ideal da Escala de Bristol!`;
+      } else if (finalBristol === 3 || finalBristol === 5) {
+        endBadge.textContent = "🥈 QUASE PERFEITO!";
+        endBadge.className = "inline-block font-bold text-xs px-3 py-1 rounded-full mb-2 bg-amber-100 text-amber-800";
+        endTitle.textContent = `Você chegou como ${stateInfo.name}`;
+        endMessage.innerHTML = `Boa tentativa! Você cruzou o reto em <strong>${gameState.turn} turnos</strong> muito perto do Tipo 4 ideal. Um pequeno ajuste no PTH ou nas fibras garantiria a vitória perfeita!`;
+      } else if (finalBristol <= 2) {
+        endBadge.textContent = "🪨 CONSTIPAÇÃO (EXCESSO DE CÁLCIO)";
+        endBadge.className = "inline-block font-bold text-xs px-3 py-1 rounded-full mb-2 bg-stone-200 text-stone-800";
+        endTitle.textContent = `Você virou ${stateInfo.name}`;
+        endMessage.innerHTML = `O PTH elevado abriu demais os canais de cálcio e deixou o trânsito lento e ressecado. Tente priorizar fibras e água na próxima jornada!`;
+      } else {
+        endBadge.textContent = "💧 TRÂNSITO RÁPIDO DEMAIS";
+        endBadge.className = "inline-block font-bold text-xs px-3 py-1 rounded-full mb-2 bg-orange-100 text-orange-800";
+        endTitle.textContent = `Você chegou como ${stateInfo.name}`;
+        endMessage.innerHTML = `Faltou absorção de cálcio e água! O quilo passou rápido demais pelo intestino e não ganhou firmeza suficiente para virar Tipo 4.`;
+      }
+
+      addLog(`🏁 <strong>Fim da Jornada!</strong> Resultado: ${stateInfo.name}.`, "text-rose-900 font-bold");
+      toggleModal("endModal", true);
+    }
+
+    /**
+     * Reinicia o estado do jogo para uma nova partida.
+     */
+    function resetGame() {
+      toggleModal("endModal", false);
+      toggleModal("gateModal", false);
+
+      gameState = {
+        position: 1,
+        bristol: 7,
+        turn: 1,
+        isAnimating: false,
+        gameOver: false
+      };
+
+      document.getElementById("pthIcon").textContent = "🧬";
+      document.getElementById("pthLabel").textContent = "Aguardando giro";
+      document.getElementById("diceIcon").textContent = "🎲";
+      document.getElementById("diceLabel").textContent = "Avanço de casas";
+      document.getElementById("rollBtn").disabled = false;
+
+      const logBox = document.getElementById("eventLog");
+      logBox.innerHTML = `<p class="text-slate-500 italic">Você entrou no Duodeno como Quilo! Clique em "Girar PTH & Avançar!" para começar.</p>`;
+
+      updateUI();
+    }
+
+    /**
+     * Inicializa o tabuleiro e a interface ao carregar a página.
+     */
+    function initGame() {
+      updateUI();
+    }
+
+    // Inicia o jogo ao carregar a página
+    window.onload = initGame;
+  </script>
+</body>
+</html>
